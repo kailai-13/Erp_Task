@@ -1,0 +1,120 @@
+{
+ "app": "exe",
+ "charts": [
+  {
+   "chart_name": "Monthly Sales (INR)",
+   "label": "Monthly Sales (INR)"
+  },
+  {
+   "chart_name": "USD & EUR to INR (Last 30 Days)",
+   "label": "USD & EUR to INR (Last 30 Days)"
+  }
+ ],
+ "content": "[{\"id\": \"ph-hdr-kpi\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Parasan Machineries \\u2014 Key Numbers</b></span>\", \"col\": 12}}, {\"id\": \"ph-nc-1\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Sales This Month\", \"col\": 3}}, {\"id\": \"ph-nc-2\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Money to Collect\", \"col\": 3}}, {\"id\": \"ph-nc-3\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Money to Pay\", \"col\": 3}}, {\"id\": \"ph-nc-4\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Bank Balance\", \"col\": 3}}, {\"id\": \"ph-nc-5\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Stock Value\", \"col\": 3}}, {\"id\": \"ph-nc-6\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Items Below Minimum Stock\", \"col\": 3}}, {\"id\": \"ph-nc-7\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Orders Pending for Dispatch\", \"col\": 3}}, {\"id\": \"ph-nc-8\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Service Visits This Month\", \"col\": 3}}, {\"id\": \"ph-sp-1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ph-hdr-ch\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Sales &amp; Currency Trends</b></span>\", \"col\": 12}}, {\"id\": \"ph-ch-1\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales (INR)\", \"col\": 6}}, {\"id\": \"ph-ch-2\", \"type\": \"chart\", \"data\": {\"chart_name\": \"USD & EUR to INR (Last 30 Days)\", \"col\": 6}}, {\"id\": \"ph-sp-2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ph-hdr-lnk\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Reports &amp; Service Register</b></span>\", \"col\": 12}}, {\"id\": \"ph-sc-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Machine Profit\", \"col\": 4}}, {\"id\": \"ph-sc-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Reverse Charge Register\", \"col\": 4}}, {\"id\": \"ph-sc-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Machine Service Visit\", \"col\": 4}}, {\"id\": \"ph-sc-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"PIN Lookup Log\", \"col\": 6}}, {\"id\": \"ph-sc-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Daily Forex Rate\", \"col\": 6}}]",
+ "creation": "2026-12-22 13:31:15.437607",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "hide_custom": 0,
+ "icon": "home",
+ "idx": 0,
+ "indicator_color": "green",
+ "is_hidden": 0,
+ "label": "Parasan Home",
+ "link_type": "DocType",
+ "links": [],
+ "modified": "2026-12-22 13:31:15.437607",
+ "modified_by": "Administrator",
+ "module": "Exe",
+ "name": "Parasan Home",
+ "number_cards": [
+  {
+   "label": "Sales This Month",
+   "number_card_name": "Sales This Month"
+  },
+  {
+   "label": "Money to Collect",
+   "number_card_name": "Money to Collect"
+  },
+  {
+   "label": "Money to Pay",
+   "number_card_name": "Money to Pay"
+  },
+  {
+   "label": "Bank Balance",
+   "number_card_name": "Bank Balance"
+  },
+  {
+   "label": "Stock Value",
+   "number_card_name": "Stock Value"
+  },
+  {
+   "label": "Items Below Minimum Stock",
+   "number_card_name": "Items Below Minimum Stock"
+  },
+  {
+   "label": "Orders Pending for Dispatch",
+   "number_card_name": "Orders Pending for Dispatch"
+  },
+  {
+   "label": "Service Visits This Month",
+   "number_card_name": "Service Visits This Month"
+  }
+ ],
+ "owner": "Administrator",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [
+  {
+   "role": "Parasan Director"
+  },
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Accounts Manager"
+  }
+ ],
+ "sequence_id": 0.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "",
+   "label": "Machine Profit",
+   "link_to": "Machine Profit",
+   "report_ref_doctype": "Sales Invoice",
+   "type": "Report"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "",
+   "label": "Reverse Charge Register",
+   "link_to": "Reverse Charge Register",
+   "report_ref_doctype": "Purchase Invoice",
+   "type": "Report"
+  },
+  {
+   "color": "Green",
+   "doc_view": "",
+   "label": "Machine Service Visit",
+   "link_to": "Machine Service Visit",
+   "type": "DocType"
+  },
+  {
+   "color": "Red",
+   "doc_view": "",
+   "label": "PIN Lookup Log",
+   "link_to": "PIN Lookup Log",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "label": "Daily Forex Rate",
+   "link_to": "Daily Forex Rate",
+   "type": "DocType"
+  }
+ ],
+ "title": "Parasan Home",
+ "type": "Workspace"
+}

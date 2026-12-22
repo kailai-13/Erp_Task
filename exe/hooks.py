@@ -283,3 +283,54 @@ _merge_hook_event(doc_events, "Quotation", "before_print", "exe.approvals.block_
 doctype_js = dict(globals().get("doctype_js") or {})
 doctype_js["Quotation"] = "public/js/quotation.js"
 # --- PARASAN 7D APPROVALS END ---
+
+# --- PARASAN 7E HOME START ---
+scheduler_events = dict(globals().get("scheduler_events") or {})
+_daily_jobs = list(scheduler_events.get("daily") or [])
+if "exe.parasan_home.sync_forex_rates" not in _daily_jobs:
+    _daily_jobs.append("exe.parasan_home.sync_forex_rates")
+scheduler_events["daily"] = _daily_jobs
+
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [[
+            "name", "in", [
+                "Serial No-custom_legacy_section",
+                "Serial No-custom_legacy_customer",
+                "Serial No-custom_legacy_sale_date",
+                "Stock Entry-custom_service_visit",
+                "Sales Invoice-custom_service_visit",
+                "Quotation-custom_needs_director_approval",
+                "Quotation-custom_max_discount_pct",
+            ]
+        ]],
+    },
+    {
+        "dt": "Workflow",
+        "filters": [["name", "in", [
+            "Machine Service Visit Workflow",
+            "Purchase Order Approval Workflow",
+            "Quotation Approval Workflow",
+        ]]],
+    },
+    {
+        "dt": "Workflow State",
+        "filters": [["name", "in", [
+            "Planned", "Visited", "Closed", "Draft",
+            "Pending Director Approval", "Approved", "Rejected", "Cancelled",
+        ]]],
+    },
+    {
+        "dt": "Workflow Action Master",
+        "filters": [["name", "in", [
+            "Mark Visited", "Close Visit", "Submit",
+            "Request Director Approval", "Approve", "Reject", "Revise", "Cancel",
+        ]]],
+    },
+    {
+        "dt": "Role",
+        "filters": [["name", "=", "Parasan Director"]],
+    },
+]
+# --- PARASAN 7E HOME END ---

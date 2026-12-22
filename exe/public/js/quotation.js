@@ -1,4 +1,7 @@
 frappe.ui.form.on("Quotation", {
+    setup(frm) {
+        frm._parasan_print_lock_ready = true;
+    },
     refresh(frm) {
         toggle_quotation_print_lock(frm);
     },
@@ -12,9 +15,9 @@ function toggle_quotation_print_lock(frm) {
     const print_btns = frm.page.wrapper.find(
         '.print-icon, button[data-original-title="Print"], button[title="Print"], a[data-label="Print"]'
     );
-    const menu_print = frm.page.wrapper.find('.menu-btn-group .dropdown-menu li').filter((_, el) => {
-        return $(el).text().trim() === __("Print");
-    });
+    const menu_print = frm.page.wrapper
+        .find(".menu-btn-group .dropdown-menu li")
+        .filter((_, el) => $(el).text().trim() === __("Print"));
 
     if (locked) {
         print_btns.hide();
