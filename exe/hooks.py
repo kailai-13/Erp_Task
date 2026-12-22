@@ -262,3 +262,24 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+# --- PARASAN 7D APPROVALS START ---
+def _merge_hook_event(events, doctype, event_name, handler):
+    dt_map = events.setdefault(doctype, {})
+    existing = dt_map.get(event_name)
+    if not existing:
+        dt_map[event_name] = handler
+    elif isinstance(existing, list):
+        if handler not in existing:
+            existing.append(handler)
+    elif existing != handler:
+        dt_map[event_name] = [existing, handler]
+
+doc_events = dict(globals().get("doc_events") or {})
+_merge_hook_event(doc_events, "Purchase Order", "before_submit", "exe.approvals.validate_po_approval")
+_merge_hook_event(doc_events, "Quotation", "validate", "exe.approvals.validate_quotation_discount")
+_merge_hook_event(doc_events, "Quotation", "before_submit", "exe.approvals.validate_quotation_submit")
+_merge_hook_event(doc_events, "Quotation", "before_print", "exe.approvals.block_unapproved_quotation_print")
+
+doctype_js = dict(globals().get("doctype_js") or {})
+doctype_js["Quotation"] = "public/js/quotation.js"
+# --- PARASAN 7D APPROVALS END ---
