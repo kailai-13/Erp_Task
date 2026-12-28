@@ -103,7 +103,11 @@ def get_data(filters):
     tot_taxable = tot_cgst = tot_sgst = tot_igst = tot_gst = 0.0
 
     for inv in invoices:
-        receipt_date = get_receipt_date(inv.name, inv.posting_date) or inv.posting_date
+        # Fixed: fall back to bill_date before posting_date for service invoices without a Purchase Receipt
+        receipt_date = (
+            get_receipt_date(inv.name, inv.bill_date or inv.posting_date)
+            or inv.posting_date
+        )
         cgst, sgst, igst = get_rcm_gst_split(inv.name)
         total_gst = flt(cgst + sgst + igst, 2)
 

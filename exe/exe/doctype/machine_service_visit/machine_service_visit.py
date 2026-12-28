@@ -144,6 +144,10 @@ class MachineServiceVisit(Document):
         if si_name:
             created.append(_("Draft Sales Invoice: {0}").format(si_name))
         return created
+    def before_insert(self):
+        if self.amended_from:
+            self.stock_entry = None
+            self.sales_invoice = None
 
     def create_stock_issue_idempotent(self):
         if not self.parts_used:
@@ -200,6 +204,7 @@ class MachineServiceVisit(Document):
             return None
 
         si = frappe.new_doc("Sales Invoice")
+        si.naming_series = "26-27/.####"
         si.customer = self.customer
         si.company = COMPANY
         si.set_posting_time = 1

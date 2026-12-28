@@ -76,8 +76,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Customer",
-   "options": "Customer",
-   "reqd": 1
+   "options": "Customer"
   },
   {
    "fieldname": "sale_date",
@@ -204,12 +203,14 @@
   {
    "fieldname": "sec_links",
    "fieldtype": "Section Break",
-   "label": "System Entries (Auto-Created on Close)"
+   "label": "System Entries (Auto-Created on Close)",
+   "no_copy": 1
   },
   {
    "fieldname": "stock_entry",
    "fieldtype": "Link",
    "label": "Material Issue Stock Entry",
+   "no_copy": 1,
    "options": "Stock Entry",
    "read_only": 1
   },
@@ -221,6 +222,7 @@
    "fieldname": "sales_invoice",
    "fieldtype": "Link",
    "label": "Draft Sales Invoice",
+   "no_copy": 1,
    "options": "Sales Invoice",
    "read_only": 1
   }
@@ -229,7 +231,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-22 12:43:19.185488",
+ "modified": "2026-12-24 08:04:56.874795",
  "modified_by": "Administrator",
  "module": "Exe",
  "name": "Machine Service Visit",

@@ -1,7 +1,18 @@
 import requests
 import frappe
 from frappe import _
-from frappe.utils import add_days, cint, flt, formatdate, get_first_day, get_last_day, getdate, today
+from frappe.query_builder import Order
+from frappe.query_builder.functions import Coalesce, Count, Sum
+from frappe.utils import (
+    add_days,
+    cint,
+    flt,
+    formatdate,
+    get_first_day,
+    get_last_day,
+    getdate,
+    today,
+)
 
 COMPANY = "Parasan Machineries Private Limited"
 ABBR = "PMPL"
@@ -26,24 +37,64 @@ def _card(value, fieldtype, route, route_options=None):
     }
 
 
+def _resolve_dates(from_date=None, to_date=None):
+    if from_date and to_date:
+        start = getdate(from_date)
+        end = getdate(to_date)
+    elif from_date:
+        start = getdate(from_date)
+        end = get_last_day(start)
+    elif to_date:
+        end = getdate(to_date)
+        start = get_first_day(end)
+    else:
+        start = get_first_day(today())
+        end = get_last_day(today())
+
+    if start > end:
+        frappe.throw(_("From Date cannot be after To Date."))
+    return start, end
+
+
 @frappe.whitelist()
-def get_sales_this_month():
+def get_parasan_home_summary(from_date=None, to_date=None):
+    """Single endpoint for the Parasan Home Custom HTML Block with date filtering."""
     _check_home_access()
-    first = get_first_day(today())
-    last = get_last_day(today())
-    val = frappe.db.sql(
-        """
-        SELECT COALESCE(SUM(base_net_total), 0)
-        FROM `tabSales Invoice`
-        WHERE company = %s
-          AND docstatus = 1
-          AND COALESCE(NULLIF(is_opening, ''), 'No') != 'Yes'
-          AND posting_date BETWEEN %s AND %s
-        """,
-        (COMPANY, first, last),
-    )[0][0]
+    start, end = _resolve_dates(from_date, to_date)
+    return {
+        "from_date": str(start),
+        "to_date": str(end),
+        "cards": {
+            "sales": get_sales_this_month(start, end),
+            "money_to_collect": get_money_to_collect(end),
+            "money_to_pay": get_money_to_pay(end),
+            "bank_balance": get_bank_balance(end),
+            "stock_value": get_stock_value(),
+            "below_min_stock": get_items_below_min_stock(),
+            "pending_orders": get_orders_pending_dispatch(end),
+            "service_visits": get_service_visits_this_month(start, end),
+        },
+    }
+
+
+@frappe.whitelist()
+def get_sales_this_month(from_date=None, to_date=None):
+    _check_home_access()
+    first, last = _resolve_dates(from_date, to_date)
+
+    si = frappe.qb.DocType("Sales Invoice")
+    row = (
+        frappe.qb.from_(si)
+        .select(Coalesce(Sum(si.base_net_total), 0).as_("total"))
+        .where(si.company == COMPANY)
+        .where(si.docstatus == 1)
+        .where((si.is_opening.isnull()) | (si.is_opening != "Yes"))
+        .where(si.posting_date.between(first, last))
+        .run(as_dict=True)
+    )
+    val = flt(row[0].total, 2) if row else 0.0
     return _card(
-        flt(val, 2),
+        val,
         "Currency",
         ["List", "Sales Invoice", "List"],
         {"docstatus": 1, "posting_date": ["between", [str(first), str(last)]]},
@@ -51,84 +102,115 @@ def get_sales_this_month():
 
 
 @frappe.whitelist()
-def get_money_to_collect():
+def get_money_to_collect(to_date=None):
     _check_home_access()
-    val = frappe.db.sql(
-        """
-        SELECT COALESCE(SUM(
-            CASE WHEN currency = 'INR' THEN outstanding_amount
-                 ELSE outstanding_amount * COALESCE(NULLIF(conversion_rate, 0), 1)
-            END
-        ), 0)
-        FROM `tabSales Invoice`
-        WHERE company = %s AND docstatus = 1 AND outstanding_amount > 0
-        """,
-        (COMPANY,),
-    )[0][0]
+    si = frappe.qb.DocType("Sales Invoice")
+    q = (
+        frappe.qb.from_(si)
+        .select(si.currency, si.outstanding_amount, si.conversion_rate)
+        .where(si.company == COMPANY)
+        .where(si.docstatus == 1)
+        .where(si.outstanding_amount > 0)
+    )
+    route_options = {"docstatus": 1, "outstanding_amount": [">", 0]}
+    if to_date:
+        end = getdate(to_date)
+        q = q.where(si.posting_date <= end)
+        route_options["posting_date"] = ["<=", str(end)]
+
+    rows = q.run(as_dict=True)
+    val = sum(
+        flt(r.outstanding_amount)
+        if r.currency == "INR"
+        else flt(r.outstanding_amount) * (flt(r.conversion_rate) or 1.0)
+        for r in rows
+    )
     return _card(
         flt(val, 2),
         "Currency",
         ["List", "Sales Invoice", "List"],
-        {"docstatus": 1, "outstanding_amount": [">", 0]},
+        route_options,
     )
 
 
 @frappe.whitelist()
-def get_money_to_pay():
+def get_money_to_pay(to_date=None):
     _check_home_access()
-    val = frappe.db.sql(
-        """
-        SELECT COALESCE(SUM(
-            CASE WHEN currency = 'INR' THEN outstanding_amount
-                 ELSE outstanding_amount * COALESCE(NULLIF(conversion_rate, 0), 1)
-            END
-        ), 0)
-        FROM `tabPurchase Invoice`
-        WHERE company = %s AND docstatus = 1 AND outstanding_amount > 0
-        """,
-        (COMPANY,),
-    )[0][0]
+    pi = frappe.qb.DocType("Purchase Invoice")
+    q = (
+        frappe.qb.from_(pi)
+        .select(pi.currency, pi.outstanding_amount, pi.conversion_rate)
+        .where(pi.company == COMPANY)
+        .where(pi.docstatus == 1)
+        .where(pi.outstanding_amount > 0)
+    )
+    route_options = {"docstatus": 1, "outstanding_amount": [">", 0]}
+    if to_date:
+        end = getdate(to_date)
+        q = q.where(pi.posting_date <= end)
+        route_options["posting_date"] = ["<=", str(end)]
+
+    rows = q.run(as_dict=True)
+    val = sum(
+        flt(r.outstanding_amount)
+        if r.currency == "INR"
+        else flt(r.outstanding_amount) * (flt(r.conversion_rate) or 1.0)
+        for r in rows
+    )
     return _card(
         flt(val, 2),
         "Currency",
         ["List", "Purchase Invoice", "List"],
-        {"docstatus": 1, "outstanding_amount": [">", 0]},
+        route_options,
     )
 
 
 @frappe.whitelist()
-def get_bank_balance():
+def get_bank_balance(to_date=None):
     _check_home_access()
-    val = frappe.db.sql(
-        """
-        SELECT COALESCE(SUM(debit - credit), 0)
-        FROM `tabGL Entry`
-        WHERE company = %s AND account = %s AND is_cancelled = 0
-        """,
-        (COMPANY, BANK_ACCOUNT),
-    )[0][0]
+    gle = frappe.qb.DocType("GL Entry")
+    q = (
+        frappe.qb.from_(gle)
+        .select(
+            Coalesce(Sum(gle.debit), 0).as_("debit"),
+            Coalesce(Sum(gle.credit), 0).as_("credit"),
+        )
+        .where(gle.company == COMPANY)
+        .where(gle.account == BANK_ACCOUNT)
+        .where(gle.is_cancelled == 0)
+    )
+    route_options = {"company": COMPANY, "account": BANK_ACCOUNT}
+    if to_date:
+        end = getdate(to_date)
+        q = q.where(gle.posting_date <= end)
+        route_options["to_date"] = str(end)
+
+    row = q.run(as_dict=True)
+    val = flt(row[0].debit) - flt(row[0].credit) if row else 0.0
     return _card(
         flt(val, 2),
         "Currency",
         ["query-report", "General Ledger"],
-        {"company": COMPANY, "account": BANK_ACCOUNT},
+        route_options,
     )
 
 
 @frappe.whitelist()
 def get_stock_value():
     _check_home_access()
-    val = frappe.db.sql(
-        """
-        SELECT COALESCE(SUM(b.stock_value), 0)
-        FROM `tabBin` b
-        INNER JOIN `tabWarehouse` w ON w.name = b.warehouse
-        WHERE w.company = %s
-        """,
-        (COMPANY,),
-    )[0][0]
+    b = frappe.qb.DocType("Bin")
+    w = frappe.qb.DocType("Warehouse")
+    row = (
+        frappe.qb.from_(b)
+        .inner_join(w)
+        .on(w.name == b.warehouse)
+        .select(Coalesce(Sum(b.stock_value), 0).as_("val"))
+        .where(w.company == COMPANY)
+        .run(as_dict=True)
+    )
+    val = flt(row[0].val, 2) if row else 0.0
     return _card(
-        flt(val, 2),
+        val,
         "Currency",
         ["query-report", "Stock Balance"],
         {"company": COMPANY},
@@ -138,34 +220,46 @@ def get_stock_value():
 @frappe.whitelist()
 def get_items_below_min_stock():
     _check_home_access()
-    rules = frappe.db.sql(
-        """
-        SELECT ir.parent AS item_code, ir.warehouse, ir.warehouse_reorder_level
-        FROM `tabItem Reorder` ir
-        INNER JOIN `tabItem` i ON i.name = ir.parent
-        WHERE i.disabled = 0 AND COALESCE(ir.warehouse_reorder_level, 0) > 0
-        """,
-        as_dict=True,
+    ir = frappe.qb.DocType("Item Reorder")
+    it = frappe.qb.DocType("Item")
+    rules = (
+        frappe.qb.from_(ir)
+        .inner_join(it)
+        .on(it.name == ir.parent)
+        .select(
+            ir.parent.as_("item_code"),
+            ir.warehouse,
+            ir.warehouse_reorder_level,
+        )
+        .where(it.disabled == 0)
+        .where(Coalesce(ir.warehouse_reorder_level, 0) > 0)
+        .run(as_dict=True)
     )
+
+    b = frappe.qb.DocType("Bin")
+    w = frappe.qb.DocType("Warehouse")
+    bins = (
+        frappe.qb.from_(b)
+        .inner_join(w)
+        .on(w.name == b.warehouse)
+        .select(b.item_code, b.warehouse, Coalesce(b.actual_qty, 0).as_("actual_qty"))
+        .where(w.company == COMPANY)
+        .run(as_dict=True)
+    )
+
+    by_item_wh = {}
+    by_item = {}
+    for row in bins:
+        qty = flt(row.actual_qty, 3)
+        by_item_wh[(row.item_code, row.warehouse)] = qty
+        by_item[row.item_code] = flt(by_item.get(row.item_code, 0.0) + qty, 3)
+
     low_items = set()
     for r in rules:
         if r.warehouse:
-            qty = frappe.db.sql(
-                "SELECT COALESCE(actual_qty, 0) FROM `tabBin` WHERE item_code = %s AND warehouse = %s",
-                (r.item_code, r.warehouse),
-            )
-            actual = flt(qty[0][0], 3) if qty else 0.0
+            actual = by_item_wh.get((r.item_code, r.warehouse), 0.0)
         else:
-            qty = frappe.db.sql(
-                """
-                SELECT COALESCE(SUM(b.actual_qty), 0)
-                FROM `tabBin` b
-                INNER JOIN `tabWarehouse` w ON w.name = b.warehouse
-                WHERE b.item_code = %s AND w.company = %s
-                """,
-                (r.item_code, COMPANY),
-            )
-            actual = flt(qty[0][0], 3) if qty else 0.0
+            actual = by_item.get(r.item_code, 0.0)
         if actual <= flt(r.warehouse_reorder_level, 3):
             low_items.add(r.item_code)
 
@@ -178,86 +272,82 @@ def get_items_below_min_stock():
 
 
 @frappe.whitelist()
-def get_orders_pending_dispatch():
+def get_orders_pending_dispatch(to_date=None):
     _check_home_access()
-    cnt = frappe.db.sql(
-        """
-        SELECT COUNT(*)
-        FROM `tabSales Order`
-        WHERE company = %s
-          AND docstatus = 1
-          AND status NOT IN ('Closed', 'Completed', 'Cancelled')
-          AND COALESCE(per_delivered, 0) < 100
-        """,
-        (COMPANY,),
-    )[0][0]
+    so = frappe.qb.DocType("Sales Order")
+    q = (
+        frappe.qb.from_(so)
+        .select(Count(so.name).as_("cnt"))
+        .where(so.company == COMPANY)
+        .where(so.docstatus == 1)
+        .where(so.status.notin(["Closed", "Completed", "Cancelled"]))
+        .where(Coalesce(so.per_delivered, 0) < 100)
+    )
+    route_options = {"docstatus": 1, "per_delivered": ["<", 100]}
+    if to_date:
+        end = getdate(to_date)
+        q = q.where(so.transaction_date <= end)
+        route_options["transaction_date"] = ["<=", str(end)]
+
+    row = q.run(as_dict=True)
+    cnt = cint(row[0].cnt) if row else 0
     return _card(
-        cint(cnt),
+        cnt,
         "Int",
         ["List", "Sales Order", "List"],
-        {"docstatus": 1, "per_delivered": ["<", 100]},
+        route_options,
     )
 
 
 @frappe.whitelist()
-def get_service_visits_this_month():
+def get_service_visits_this_month(from_date=None, to_date=None):
     _check_home_access()
-    first = get_first_day(today())
-    last = get_last_day(today())
-    cnt = frappe.db.sql(
-        """
-        SELECT COUNT(*)
-        FROM `tabMachine Service Visit`
-        WHERE docstatus != 2 AND visit_date BETWEEN %s AND %s
-        """,
-        (first, last),
-    )[0][0]
+    first, last = _resolve_dates(from_date, to_date)
+
+    msv = frappe.qb.DocType("Machine Service Visit")
+    row = (
+        frappe.qb.from_(msv)
+        .select(Count(msv.name).as_("cnt"))
+        .where(msv.docstatus != 2)
+        .where(msv.visit_date.between(first, last))
+        .run(as_dict=True)
+    )
+    cnt = cint(row[0].cnt) if row else 0
     return _card(
-        cint(cnt),
+        cnt,
         "Int",
         ["List", "Machine Service Visit", "List"],
         {"visit_date": ["between", [str(first), str(last)]]},
     )
 
 
+import frappe
+from frappe import _
+from frappe.utils import add_days, cint, flt, getdate, today
+from erpnext.setup.utils import get_exchange_rate
+
+
 @frappe.whitelist()
 def sync_forex_rates(days=30):
-    """Fetch last N days of USD/INR and EUR/INR from frankfurter.dev into Daily Forex Rate."""
+    """Fetch last N days of USD/INR and EUR/INR via ERPNext's built-in get_exchange_rate."""
     _check_home_access()
     end_dt = getdate(today())
-    start_dt = add_days(end_dt, -cint(days))
+    total_days = max(cint(days), 0)
     merged = {}
     errors = []
 
-    for base in ("USD", "EUR"):
-        urls = [
-            f"https://api.frankfurter.dev/v1/{start_dt}..{end_dt}?base={base}&symbols=INR",
-            f"https://api.frankfurter.dev/v1/{start_dt}..?base={base}&symbols=INR",
-        ]
-        fetched = None
-        last_err = None
-        for url in urls:
+    for offset in range(total_days + 1):
+        d_str = str(add_days(end_dt, -offset))
+        for base in ("USD", "EUR"):
             try:
-                resp = requests.get(
-                    url, timeout=10, headers={"User-Agent": "Parasan-ERPNext/1.0"}
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                if data.get("rates"):
-                    fetched = data["rates"]
-                    break
-            except Exception as e:
-                last_err = str(e)
-        if fetched:
-            for d_str, sym_map in fetched.items():
-                rate = flt(sym_map.get("INR"), 4)
+                rate = flt(get_exchange_rate(base, "INR", transaction_date=d_str), 4)
                 if rate > 0:
                     merged.setdefault(d_str, {})[base] = rate
-        elif last_err:
-            errors.append(f"{base}: {last_err}")
+            except Exception as e:
+                errors.append(f"{base} ({d_str}): {e}")
 
     if not merged:
-        msg = "; ".join(errors) or _("No rates returned by frankfurter.dev")
+        msg = "; ".join(errors) or _("No rates returned by ERPNext Currency Exchange")
         frappe.log_error(msg, "Daily Forex Rate Sync Failed")
         return {"ok": False, "synced": 0, "message": msg}
 
@@ -266,6 +356,7 @@ def sync_forex_rates(days=30):
         pair = merged[d_str]
         usd = flt(pair.get("USD"), 4)
         eur = flt(pair.get("EUR"), 4)
+
         if frappe.db.exists("Daily Forex Rate", d_str):
             doc = frappe.get_doc("Daily Forex Rate", d_str)
             changed = False
@@ -285,7 +376,7 @@ def sync_forex_rates(days=30):
                     "rate_date": d_str,
                     "usd_to_inr": usd,
                     "eur_to_inr": eur,
-                    "source": "frankfurter.dev",
+                    "source": "ERPNext Currency Exchange",
                 }
             ).insert()
             synced += 1
@@ -300,28 +391,32 @@ def sync_forex_rates(days=30):
     }
 
 
-def get_monthly_sales_data():
+def get_monthly_sales_data(from_date=None, to_date=None):
     _check_home_access()
-    end_dt = getdate(today())
-    fy_start_year = end_dt.year if end_dt.month >= 4 else end_dt.year - 1
-    start_dt = getdate(f"{fy_start_year}-04-01")
+    if from_date and to_date:
+        start_dt = get_first_day(getdate(from_date))
+        end_dt = getdate(to_date)
+    else:
+        end_dt = getdate(today())
+        fy_start_year = end_dt.year if end_dt.month >= 4 else end_dt.year - 1
+        start_dt = getdate(f"{fy_start_year}-04-01")
 
-    rows = frappe.db.sql(
-        """
-        SELECT DATE_FORMAT(posting_date, '%%Y-%%m') AS ym,
-               COALESCE(SUM(base_net_total), 0) AS total
-        FROM `tabSales Invoice`
-        WHERE company = %s
-          AND docstatus = 1
-          AND COALESCE(NULLIF(is_opening, ''), 'No') != 'Yes'
-          AND posting_date BETWEEN %s AND %s
-        GROUP BY ym
-        ORDER BY ym ASC
-        """,
-        (COMPANY, start_dt, get_last_day(end_dt)),
-        as_dict=True,
+    si = frappe.qb.DocType("Sales Invoice")
+    rows = (
+        frappe.qb.from_(si)
+        .select(si.posting_date, si.base_net_total)
+        .where(si.company == COMPANY)
+        .where(si.docstatus == 1)
+        .where((si.is_opening.isnull()) | (si.is_opening != "Yes"))
+        .where(si.posting_date.between(start_dt, get_last_day(end_dt)))
+        .run(as_dict=True)
     )
-    by_ym = {r.ym: flt(r.total, 2) for r in rows}
+
+    by_ym = {}
+    for r in rows:
+        dt = getdate(r.posting_date)
+        ym = f"{dt.year:04d}-{dt.month:02d}"
+        by_ym[ym] = flt(by_ym.get(ym, 0.0) + flt(r.base_net_total), 2)
 
     labels = []
     values = []
@@ -340,18 +435,21 @@ def get_monthly_sales_data():
     }
 
 
-def get_forex_30d_data():
+def get_forex_30d_data(from_date=None, to_date=None):
     _check_home_access()
-    rows = frappe.db.sql(
-        """
-        SELECT rate_date, usd_to_inr, eur_to_inr
-        FROM `tabDaily Forex Rate`
-        ORDER BY rate_date DESC
-        LIMIT 30
-        """,
-        as_dict=True,
-    )
-    rows.reverse()
+    dfr = frappe.qb.DocType("Daily Forex Rate")
+    q = frappe.qb.from_(dfr).select(dfr.rate_date, dfr.usd_to_inr, dfr.eur_to_inr)
+
+    if from_date and to_date:
+        rows = (
+            q.where(dfr.rate_date.between(getdate(from_date), getdate(to_date)))
+            .orderby(dfr.rate_date, order=Order.asc)
+            .run(as_dict=True)
+        )
+    else:
+        rows = q.orderby(dfr.rate_date, order=Order.desc).limit(30).run(as_dict=True)
+        rows.reverse()
+
     if not rows:
         return {
             "labels": [_("No Data")],
